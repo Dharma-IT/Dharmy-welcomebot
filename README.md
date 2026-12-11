@@ -1,0 +1,94 @@
+﻿# Dharmy
+
+Standalone Node.js / TypeScript / discord.js v14 welcome bot. No frontend or database. Uses your existing application.
+
+## Setup
+
+1. Install Node.js 24 LTS (minimum 22.12).
+2. Run `npm ci`. A local `.env` is provided; on fresh checkouts copy `.env.example` to `.env`.
+3. Open your existing application in https://discord.com/developers/applications. Do not create another application.
+4. Under Bot → Privileged Gateway Intents, enable **Server Members Intent** and save. Presence and Message Content intents are unnecessary. See https://discordjs.guide/legacy/popular-topics/intents.
+5. Fill in the following environment variables:
+
+| Variable | Value |
+| --- | --- |
+| DISCORD_TOKEN | Bot token from your existing application's **Bot** page |
+| CLIENT_ID | 1581038292420263958 |
+| GUILD_ID | 1578420386947662014 |
+| WELCOME_CHANNEL_ID | 1578420387685863578 |
+
+A public key or OAuth client secret is not a bot token. The public key stored in your local `.env` is not used by this bot. Never commit `.env`; rotate any exposed secret in the Developer Portal. Hosting environment variables override `.env`.
+
+## Invite and permissions
+
+If installed already, verify channel permissions. Otherwise invite your existing bot with:
+
+https://discord.com/oauth2/authorize?client_id=1581038292420263958&scope=bot&permissions=19456
+
+Only View Channels, Send Messages and Embed Links are required. All three must be allowed by channel overrides. Administrator, Read Message History and slash command permissions are unnecessary. Use a standard text channel. New members must be able to access the linked video's channel too.
+
+## Commands
+
+```sh
+npm ci
+npm run dev
+```
+
+Development watches source files. Production:
+
+```sh
+npm run check
+npm test
+npm run build
+npm start
+```
+
+The bot mentions the joining member and sends the complete supplied Spanish message in a green embed with José's video link. Branding green is #2E7D32 in `src/welcome.ts`. Startup does not send welcomes to existing members.
+
+## Persistent deployment
+
+Use an always-on Node.js **background worker** or VPS. Static hosting and request-based serverless functions cannot maintain this Gateway connection.
+
+- Runtime: Node.js 24.
+- Build command: `npm ci && npm run build` (include devDependencies during build).
+- Start command: `npm start`.
+- Set the four variables above in the host's environment/secret settings; do not upload `.env`.
+- Run **one replica**, disable sleeping/scale-to-zero, enable automatic restart on failure, retain logs, and avoid overlapping workers during deployments.
+- No HTTP server, PORT or HTTP health check is needed. Outbound HTTPS and WebSocket connections to Discord are required.
+
+For a Linux VPS, put the built project at `/opt/dharmy`, run it as an unprivileged `dharmy` user and give that user access to a private `.env` (mode 600). Example `/etc/systemd/system/dharmy.service`:
+
+```ini
+[Unit]
+Description=Dharmy Discord welcome bot
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=dharmy
+WorkingDirectory=/opt/dharmy
+ExecStart=/usr/bin/node --enable-source-maps /opt/dharmy/dist/index.js
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Adjust the Node path if needed. Run `sudo systemctl daemon-reload`, then `sudo systemctl enable --now dharmy`. Inspect logs with `sudo journalctl -u dharmy -f`. Keep the VPS powered on and connected for 24/7 availability.
+
+## Reliability and testing
+
+The application ID is verified before processing joins. Channel access, type and permissions are checked at startup and on every join. Missing permissions log an error without crashing; future joins recheck after permissions are fixed. Other servers are ignored. Logs include connection, joins, successful sends, failures and reconnects, without raw API objects or credentials.
+
+A synchronous bounded guard remembers up to 10,000 join events for 24 hours. A true leave/rejoin uses a new join timestamp and receives a fresh welcome. A deterministic nonce with enforceNonce also suppresses repeats within Discord's recent nonce window, including SDK retries. Run one worker. Memory resets on restart; this database-free design cannot guarantee durable exactly-once delivery across arbitrary restarts or prolonged outages. Failed welcomes are logged rather than blindly replayed. Joins missed during non-resumable downtime are not backfilled.
+
+The SDK handles heartbeats, reconnects and API rate limits. Fatal login/intent failures exit nonzero; fix credentials or enable Server Members Intent before restarting. SIGINT/SIGTERM closes the client.
+
+For a live smoke test, confirm connection and channel verification logs, then join with a test account. Check one mention/embed, the Spanish text and video access. Leave/rejoin should produce a fresh welcome. Denying Embed Links should produce a clear error on the next join. Automated tests send no messages and need no credentials.

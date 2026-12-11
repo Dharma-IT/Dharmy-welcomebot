@@ -1,0 +1,83 @@
+import { ChannelType, Client, Events, GatewayIntentBits, PermissionFlagsBits, type TextChannel } from 'discord.js';
+import { readConfig } from './config.js';
+import { JoinGuard, joinKey, welcomeMessage } from './welcome.js';
+
+const log = (message: string) => console.log(`${new Date().toISOString()} ${message}`);
+
+async function main(): Promise<void> {
+  const config = readConfig();
+  const report = (context: string, error: unknown): void => {
+    // Log messages only: raw API objects may contain credentials or request data.
+    const raw = error instanceof Error ? error.message : 'Unknown error';
+    console.error(`${new Date().toISOString()} ${context}: ${raw.split(config.token).join('[REDACTED]')}`);
+  };
+  const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers] });
+  const guard = new JoinGuard();
+  let stopping = false;
+  let initialized = false;
+  const shutdown = (code: number): void => {
+    if (stopping) return;
+    stopping = true;
+    log('Stopping Dharmy.');
+    client.destroy();
+    process.exitCode = code;
+  };
+  const getChannel = async (): Promise<TextChannel> => {
+    const guild = await client.guilds.fetch(config.guildId);
+    const channel = await guild.channels.fetch(config.welcomeChannelId);
+    if (!channel || channel.type !== ChannelType.GuildText) {
+      throw new Error('WELCOME_CHANNEL_ID must identify a standard text channel in GUILD_ID.');
+    }
+    const me = await guild.members.fetchMe();
+    const missing = channel.permissionsFor(me).missing([
+      PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks,
+    ]);
+    if (missing.length) throw new Error(`Missing channel permissions: ${missing.join(', ')}`);
+    return channel;
+  };
+  client.once(Events.ClientReady, async ready => {
+    try {
+      if (ready.application.id !== config.clientId) throw new Error('CLIENT_ID does not match the logged-in bot application.');
+      initialized = true;
+      log(`Dharmy connected as ${ready.user.tag} using existing application ${ready.application.id}.`);
+      try {
+        await getChannel();
+        log('Welcome channel and permissions verified.');
+      } catch (error) {
+        report('Welcome channel unavailable; correct configuration/permissions. Joins will recheck', error);
+      }
+    } catch (error) { report('Startup validation failed', error); shutdown(1); }
+  });
+  client.on(Events.GuildMemberAdd, async member => {
+    if (!initialized || stopping || member.guild.id !== config.guildId) return;
+    log(`Member joined: ${member.id} in guild ${member.guild.id}.`);
+    if (member.joinedTimestamp === null) {
+      log(`Skipping ${member.id}: join timestamp missing; cannot safely deduplicate.`);
+      return;
+    }
+    const key = joinKey(member.guild.id, member.id, member.joinedTimestamp);
+    // Reserve before awaiting network I/O, including simultaneous duplicate events.
+    if (!guard.claim(key)) return;
+    try {
+      const channel = await getChannel();
+      await channel.send(welcomeMessage(member.id, key));
+      log(`Welcome sent for ${member.id}.`);
+    } catch (error) { report(`Could not welcome ${member.id}; check permissions and Discord availability`, error); }
+  });
+  client.on(Events.Error, error => report('Discord client error', error));
+  client.on(Events.ShardError, error => report('Discord gateway error', error));
+  client.on(Events.ShardReconnecting, id => log(`Gateway shard ${id} reconnecting.`));
+  client.on(Events.ShardDisconnect, (event, id) => {
+    log(`Gateway shard ${id} disconnected (code ${event.code}).`);
+    if ([4004, 4010, 4011, 4012, 4013, 4014].includes(event.code)) shutdown(1);
+  });
+  process.once('SIGINT', () => shutdown(0));
+  process.once('SIGTERM', () => shutdown(0));
+  try { await client.login(config.token); }
+  catch (error) { report('Discord login failed', error); shutdown(1); }
+}
+
+main().catch(error => {
+  console.error(error instanceof Error ? error.message : 'Startup failed');
+  process.exitCode = 1;
+});
