@@ -1,6 +1,7 @@
 import { ChannelType, Client, Events, GatewayIntentBits, PermissionFlagsBits, type TextChannel } from 'discord.js';
 import { readConfig } from './config.js';
 import { JoinGuard, joinKey, welcomeMessage } from './welcome.js';
+import { handleSay, sayCommand } from './say.js';
 
 const log = (message: string) => console.log(`${new Date().toISOString()} ${message}`);
 
@@ -41,6 +42,12 @@ async function main(): Promise<void> {
       initialized = true;
       log(`Dharmy connected as ${ready.user.tag} using existing application ${ready.application.id}.`);
       try {
+        await ready.application.commands.create(sayCommand.toJSON(), config.guildId);
+        log('Admin-only /say command registered.');
+      } catch (error) {
+        report('Could not register /say; check applications.commands authorization', error);
+      }
+      try {
         await getChannel();
         log('Welcome channel and permissions verified.');
       } catch (error) {
@@ -63,6 +70,20 @@ async function main(): Promise<void> {
       await channel.send(welcomeMessage(member.id, key));
       log(`Welcome sent for ${member.id}.`);
     } catch (error) { report(`Could not welcome ${member.id}; check permissions and Discord availability`, error); }
+  });
+  client.on(Events.InteractionCreate, async interaction => {
+    if (!initialized || stopping || !interaction.isChatInputCommand() || interaction.commandName !== 'say') return;
+    try {
+      await handleSay(interaction, config.guildId);
+    } catch (error) {
+      report('Could not complete /say', error);
+      // A send may have succeeded before its confirmation failed; never resend here.
+      const content = 'Could not complete the command. Check the destination channel before retrying; the message may already have been sent.';
+      try {
+        if (interaction.deferred || interaction.replied) await interaction.editReply(content);
+        else await interaction.reply({ content, flags: 64 });
+      } catch (replyError) { report('Could not report /say failure', replyError); }
+    }
   });
   client.on(Events.Error, error => report('Discord client error', error));
   client.on(Events.ShardError, error => report('Discord gateway error', error));

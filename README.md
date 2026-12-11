@@ -25,7 +25,13 @@ If installed already, verify channel permissions. Otherwise invite your existing
 
 https://discord.com/oauth2/authorize?client_id=1581038292420263958&scope=bot&permissions=19456
 
-Only View Channels, Send Messages and Embed Links are required. All three must be allowed by channel overrides. Administrator, Read Message History and slash command permissions are unnecessary. Use a standard text channel. New members must be able to access the linked video's channel too.
+Only View Channels, Send Messages and Embed Links are required for welcomes. All three must be allowed by channel overrides. The bot does not need Administrator or Read Message History. Use a standard text channel for welcomes. New members must be able to access the linked video's channel too.
+
+For slash commands, authorize the existing bot with https://discord.com/oauth2/authorize?client_id=1581038292420263958&scope=bot%20applications.commands&permissions=19456.
+
+## One-time messages in Discord
+
+On startup Dharmy registers `/say` in the configured server. Restart the updated bot, then use `/say channel:#announcements message:Your custom message` in Discord. Only server administrators can use it; they also need Use Application Commands in the invoking channel. Choose a text or announcement channel where Dharmy can View Channel and Send Messages. Messages have a 2,000-character limit. Mentions appear without sending notifications. Announcement messages are posted but not automatically published. The command confirms privately with a link to the message. Nothing is sent until an administrator invokes the command.
 
 ## Commands
 
