@@ -35,7 +35,7 @@ On startup Dharmy registers `/say` in the configured server. Restart the updated
 
 ## Commands
 
-Automatic welcome messages are paused by default. The saved welcome message is preserved and `/say` remains available. To resume welcomes, set `WELCOMES_ENABLED=true` in the environment or `.env` and restart the bot. Set it to `false` and restart to pause again.
+Automatic welcome messages are enabled by default. To pause welcomes, set `WELCOMES_ENABLED=false` in the environment or `.env` and restart the bot. The saved welcome message is preserved and `/say` remains available. Set it to `true` and restart to resume.
 
 ```sh
 npm ci
