@@ -11,5 +11,5 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env) {
     if (!/^\d{17,20}$/.test(value)) throw new Error(`${key} must be a Discord snowflake ID.`);
     return value;
   };
-  return { token: required('DISCORD_TOKEN'), clientId: id('CLIENT_ID'), guildId: id('GUILD_ID'), welcomeChannelId: id('WELCOME_CHANNEL_ID') };
+  return { token: required('DISCORD_TOKEN'), clientId: id('CLIENT_ID'), guildId: id('GUILD_ID'), welcomeChannelId: id('WELCOME_CHANNEL_ID'), welcomesEnabled: env.WELCOMES_ENABLED?.trim().toLowerCase() === 'true' };
 }

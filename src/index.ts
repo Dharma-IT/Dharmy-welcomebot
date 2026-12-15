@@ -47,7 +47,8 @@ async function main(): Promise<void> {
       } catch (error) {
         report('Could not register /say; check applications.commands authorization', error);
       }
-      try {
+      if (!config.welcomesEnabled) log('Automatic welcome messages are paused. /say remains available.');
+      else try {
         await getChannel();
         log('Welcome channel and permissions verified.');
       } catch (error) {
@@ -56,7 +57,7 @@ async function main(): Promise<void> {
     } catch (error) { report('Startup validation failed', error); shutdown(1); }
   });
   client.on(Events.GuildMemberAdd, async member => {
-    if (!initialized || stopping || member.guild.id !== config.guildId) return;
+    if (!config.welcomesEnabled || !initialized || stopping || member.guild.id !== config.guildId) return;
     log(`Member joined: ${member.id} in guild ${member.guild.id}.`);
     if (member.joinedTimestamp === null) {
       log(`Skipping ${member.id}: join timestamp missing; cannot safely deduplicate.`);
