@@ -7,7 +7,7 @@ Standalone Node.js / TypeScript / discord.js v14 welcome bot. No frontend or dat
 1. Install Node.js 24 LTS (minimum 22.12).
 2. Run `npm ci`. A local `.env` is provided; on fresh checkouts copy `.env.example` to `.env`.
 3. Open your existing application in https://discord.com/developers/applications. Do not create another application.
-4. Under Bot → Privileged Gateway Intents, enable **Server Members Intent** and save. Presence and Message Content intents are unnecessary. See https://discordjs.guide/legacy/popular-topics/intents.
+4. Under Bot → Privileged Gateway Intents, enable **Server Members Intent** and **Message Content Intent**, then save. Message Content is required for links-only moderation; without it enabled, the requested Gateway connection will fail. Presence is unnecessary. See https://discordjs.guide/legacy/popular-topics/intents.
 5. Fill in the following environment variables:
 
 | Variable | Value |
@@ -16,6 +16,7 @@ Standalone Node.js / TypeScript / discord.js v14 welcome bot. No frontend or dat
 | CLIENT_ID | 1581038292420263958 |
 | GUILD_ID | 1578420386947662014 |
 | WELCOME_CHANNEL_ID | 1578420387685863578 |
+| LINKS_ONLY_CHANNEL_ID | 1582447500567249036 (default) |
 
 A public key or OAuth client secret is not a bot token. The public key stored in your local `.env` is not used by this bot. Never commit `.env`; rotate any exposed secret in the Developer Portal. Hosting environment variables override `.env`.
 
@@ -33,7 +34,15 @@ For slash commands, authorize the existing bot with https://discord.com/oauth2/a
 
 On startup Dharmy registers `/say` in the configured server. Restart the updated bot, then use `/say channel:#announcements message:Your custom message` in Discord. Only server administrators can use it; they also need Use Application Commands in the invoking channel. Choose a text or announcement channel where Dharmy can View Channel and Send Messages. Messages have a 2,000-character limit. Mentions appear without sending notifications. Announcement messages are posted but not automatically published. The command confirms privately with a link to the message. Nothing is sent until an administrator invokes the command.
 
-## Commands
+## Links-only channel
+
+Channel `1582447500567249036` accepts human posts containing only one or more HTTP(S) links separated by spaces or newlines. Angle-bracket links are supported. Extra text, attachments, stickers, polls, and Markdown labeled links are removed. Link preview embeds are allowed. Bots, webhooks, and system messages are exempt. Other channels are unaffected. This does not scan old posts or moderate threads; new posts and edits in the configured channel are checked while the bot is online.
+
+In that channel, grant Dharmy **View Channel**, **Manage Messages**, and **Read Message History** (for fetching uncached edits). Keep **Send Messages** enabled for members so they can post links. Enable **Message Content Intent** in the Developer Portal before restarting/redeploying the bot. Set `LINKS_ONLY_CHANNEL_ID` in the host environment to override the default channel.
+
+After deleting a post, Dharmy attempts a Spanish DM explaining the rule; closed DMs are logged without posting clutter in the channel. Deletion failures are logged. Tests send no messages and perform no Discord deletions.
+
+## Running the bot
 
 Automatic welcome messages are enabled by default. To pause welcomes, set `WELCOMES_ENABLED=false` in the environment or `.env` and restart the bot. The saved welcome message is preserved and `/say` remains available. Set it to `true` and restart to resume.
 

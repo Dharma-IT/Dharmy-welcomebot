@@ -1,7 +1,8 @@
-import { ChannelType, Client, Events, GatewayIntentBits, PermissionFlagsBits, type TextChannel } from 'discord.js';
+import { ChannelType, Client, Events, GatewayIntentBits, Partials, PermissionFlagsBits, type TextChannel } from 'discord.js';
 import { readConfig } from './config.js';
 import { JoinGuard, joinKey, welcomeMessage } from './welcome.js';
 import { handleSay, sayCommand } from './say.js';
+import { enforceLinksOnly } from './links-only.js';
 
 const log = (message: string) => console.log(`${new Date().toISOString()} ${message}`);
 
@@ -12,7 +13,7 @@ async function main(): Promise<void> {
     const raw = error instanceof Error ? error.message : 'Unknown error';
     console.error(`${new Date().toISOString()} ${context}: ${raw.split(config.token).join('[REDACTED]')}`);
   };
-  const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers] });
+  const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent], partials: [Partials.Message] });
   const guard = new JoinGuard();
   let stopping = false;
   let initialized = false;
@@ -41,6 +42,14 @@ async function main(): Promise<void> {
       if (ready.application.id !== config.clientId) throw new Error('CLIENT_ID does not match the logged-in bot application.');
       initialized = true;
       log(`Dharmy connected as ${ready.user.tag} using existing application ${ready.application.id}.`);
+      try {
+        const guild = await ready.guilds.fetch(config.guildId);
+        const channel = await guild.channels.fetch(config.linksOnlyChannelId);
+        if (!channel || channel.type !== ChannelType.GuildText) throw new Error('LINKS_ONLY_CHANNEL_ID must identify a standard text channel in GUILD_ID.');
+        const me = await guild.members.fetchMe();
+        if (!channel.permissionsFor(me).has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ManageMessages])) throw new Error('Links-only channel requires View Channel and Manage Messages.');
+        log(`Links-only moderation enabled in ${channel.id}.`);
+      } catch (error) { report('Links-only channel unavailable; correct configuration/permissions', error); }
       try {
         await ready.application.commands.create(sayCommand.toJSON(), config.guildId);
         log('Admin-only /say command registered.');
@@ -71,6 +80,17 @@ async function main(): Promise<void> {
       await channel.send(welcomeMessage(member.id, key));
       log(`Welcome sent for ${member.id}.`);
     } catch (error) { report(`Could not welcome ${member.id}; check permissions and Discord availability`, error); }
+  });
+  client.on(Events.MessageCreate, async message => {
+    if (!initialized || stopping) return;
+    await enforceLinksOnly(message, config.guildId, config.linksOnlyChannelId, report);
+  });
+  client.on(Events.MessageUpdate, async (_old, updated) => {
+    if (!initialized || stopping || updated.guildId !== config.guildId || updated.channelId !== config.linksOnlyChannelId) return;
+    try {
+      const message = updated.partial ? await updated.fetch() : updated;
+      await enforceLinksOnly(message, config.guildId, config.linksOnlyChannelId, report);
+    } catch (error) { report('Could not check edited links-only message', error); }
   });
   client.on(Events.InteractionCreate, async interaction => {
     if (!initialized || stopping || !interaction.isChatInputCommand() || interaction.commandName !== 'say') return;
