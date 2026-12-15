@@ -1,4 +1,4 @@
-import type { Message } from 'discord.js';
+import { PermissionFlagsBits, type Message } from 'discord.js';
 
 // Accept one or more bare HTTP(S) links, optionally wrapped in angle brackets.
 export function containsOnlyLinks(content: string): boolean {
@@ -19,6 +19,14 @@ export async function enforceLinksOnly(
 ): Promise<void> {
   if (message.guildId !== guildId || message.channelId !== channelId || message.author.bot || message.webhookId || message.system) return;
   if (containsOnlyLinks(message.content) && !message.attachments.size && !message.stickers.size && !message.poll) return;
+  try {
+    const member = message.member ?? await message.guild?.members.fetch(message.author.id);
+    if (!member) throw new Error('Could not resolve member permissions.');
+    if (member.permissions.has(PermissionFlagsBits.Administrator)) return;
+  } catch (error) {
+    report('Could not check administrator exemption; leaving message unchanged', error);
+    return;
+  }
   try {
     await message.delete();
   } catch (error) {

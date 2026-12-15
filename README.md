@@ -1,4 +1,4 @@
-﻿# Dharmy
+# Dharmy
 
 Standalone Node.js / TypeScript / discord.js v14 welcome bot. No frontend or database. Uses your existing application.
 
@@ -36,7 +36,7 @@ On startup Dharmy registers `/say` in the configured server. Restart the updated
 
 ## Links-only channel
 
-Channel `1582447500567249036` accepts human posts containing only one or more HTTP(S) links separated by spaces or newlines. Angle-bracket links are supported. Extra text, attachments, stickers, polls, and Markdown labeled links are removed. Link preview embeds are allowed. Bots, webhooks, and system messages are exempt. Other channels are unaffected. This does not scan old posts or moderate threads; new posts and edits in the configured channel are checked while the bot is online.
+Channel `1582447500567249036` accepts human posts containing only one or more HTTP(S) links separated by spaces or newlines. Angle-bracket links are supported. Extra text, attachments, stickers, polls, and Markdown labeled links are removed. Link preview embeds are allowed. Members with the Administrator permission, bots, webhooks, and system messages are exempt. Other channels are unaffected. This does not scan old posts or moderate threads; new posts and edits in the configured channel are checked while the bot is online.
 
 In that channel, grant Dharmy **View Channel**, **Manage Messages**, and **Read Message History** (for fetching uncached edits). Keep **Send Messages** enabled for members so they can post links. Enable **Message Content Intent** in the Developer Portal before restarting/redeploying the bot. Set `LINKS_ONLY_CHANNEL_ID` in the host environment to override the default channel.
 

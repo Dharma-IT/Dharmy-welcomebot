@@ -14,6 +14,7 @@ function fixture(overrides = {}) {
   const message = {
     guildId: 'guild', channelId: 'links', content: 'hello', webhookId: null, system: false,
     attachments: { size: 0 }, stickers: { size: 0 }, poll: null,
+    member: { permissions: { has: () => false } },
     author: { bot: false, send: async () => { reminders++; } },
     delete: async () => { deleted++; }, ...overrides,
   } as unknown as Message;
@@ -34,6 +35,23 @@ test('deletes non-links and links with extra media, then sends a reminder', asyn
     await enforceLinksOnly(f.message, 'guild', 'links', assert.fail);
     assert.deepEqual(f.counts(), [1, 1]);
   }
+});
+
+test('administrators can send text and attachments without deletion or reminder', async () => {
+  const f = fixture({ member: { permissions: { has: () => true } }, attachments: { size: 1 } });
+  await enforceLinksOnly(f.message, 'guild', 'links', assert.fail);
+  assert.deepEqual(f.counts(), [0, 0]);
+});
+
+test('fetches uncached members and preserves posts if permissions cannot be checked', async () => {
+  const admin = fixture({ member: null, guild: { members: { fetch: async () => ({ permissions: { has: () => true } }) } } });
+  await enforceLinksOnly(admin.message, 'guild', 'links', assert.fail);
+  assert.deepEqual(admin.counts(), [0, 0]);
+  let errors = 0;
+  const missing = fixture({ member: null });
+  await enforceLinksOnly(missing.message, 'guild', 'links', () => { errors++; });
+  assert.deepEqual(missing.counts(), [0, 0]);
+  assert.equal(errors, 1);
 });
 
 test('failed deletion sends no reminder and closed DMs do not reject the handler', async () => {
