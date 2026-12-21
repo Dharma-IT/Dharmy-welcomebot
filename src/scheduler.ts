@@ -1,5 +1,5 @@
 import { ChannelType, PermissionFlagsBits, type Client } from 'discord.js';
-import { scheduledMessage } from './scheduled-message.js';
+import { scheduledChannelIds, scheduledMessage } from './scheduled-message.js';
 
 export function scheduledSlot(now: Date): string | undefined {
   const schedule = scheduledMessage.schedule;
@@ -31,7 +31,7 @@ export function startScheduledMessages(
     try {
       const guild = await client.guilds.fetch(guildId);
       const me = await guild.members.fetchMe();
-      for (const id of new Set(scheduledMessage.channelIds)) {
+      for (const id of scheduledChannelIds()) {
         if (stopped) break;
         try {
           const channel = await guild.channels.fetch(id);

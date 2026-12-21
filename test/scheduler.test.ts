@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { scheduledSlot, startScheduledMessages } from '../src/scheduler.js';
-import { scheduledMessage } from '../src/scheduled-message.js';
+import { scheduledChannelIds, scheduledMessage } from '../src/scheduled-message.js';
 import type { Client } from 'discord.js';
 
 test('Tuesday and Thursday at 2:30 PM fixed EST, including summer', () => {
@@ -14,10 +14,23 @@ test('Tuesday and Thursday at 2:30 PM fixed EST, including summer', () => {
 });
 
 test('disabled configuration does not access Discord', () => {
-  assert.equal(scheduledMessage.enabled, false);
+  const enabled = scheduledMessage.enabled;
+  scheduledMessage.enabled = false;
   const client = new Proxy({} as Client, { get() { throw new Error('Unexpected Discord access'); } });
-  const stop = startScheduledMessages(client, 'unused', () => {}, () => assert.fail('Unexpected error'));
-  stop();
+  try {
+    const stop = startScheduledMessages(client, 'unused', () => {}, () => assert.fail('Unexpected error'));
+    stop();
+  } finally { scheduledMessage.enabled = enabled; }
   assert.equal(scheduledMessage.channelIds.length, 49);
   assert.equal(new Set(scheduledMessage.channelIds).size, 49);
+});
+
+test('test override targets only the test channel and can be removed', () => {
+  assert.equal(scheduledMessage.enabled, true);
+  assert.deepEqual(scheduledChannelIds(), ['1584642123423162489']);
+  const testChannelId = scheduledMessage.testChannelId;
+  try {
+    scheduledMessage.testChannelId = null;
+    assert.deepEqual(scheduledChannelIds(), scheduledMessage.channelIds);
+  } finally { scheduledMessage.testChannelId = testChannelId; }
 });

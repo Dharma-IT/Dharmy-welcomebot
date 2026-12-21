@@ -1,6 +1,8 @@
 // Edit this file, then restart/redeploy the bot to apply changes.
 export const scheduledMessage = {
-  enabled: false,
+  enabled: true,
+  // Test override: set to null to use the full channelIds list below.
+  testChannelId: '1584642123423162489' as string | null,
   message: 'Hello',
   // Fixed EST (UTC-5), including during daylight saving time.
   schedule: { weekdays: [2, 4], hour: 14, minute: 30, utcOffsetHours: -5 },
@@ -56,3 +58,9 @@ export const scheduledMessage = {
     '1584639557205237881',
   ],
 };
+
+export function scheduledChannelIds(): string[] {
+  return scheduledMessage.testChannelId !== null
+    ? [scheduledMessage.testChannelId]
+    : [...new Set(scheduledMessage.channelIds)];
+}
