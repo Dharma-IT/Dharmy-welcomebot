@@ -3,6 +3,7 @@ import { readConfig } from './config.js';
 import { JoinGuard, joinKey, welcomeMessage } from './welcome.js';
 import { handleSay, sayCommand } from './say.js';
 import { enforceLinksOnly } from './links-only.js';
+import { startScheduledMessages } from './scheduler.js';
 
 const log = (message: string) => console.log(`${new Date().toISOString()} ${message}`);
 
@@ -17,9 +18,11 @@ async function main(): Promise<void> {
   const guard = new JoinGuard();
   let stopping = false;
   let initialized = false;
+  let stopScheduledMessages = (): void => {};
   const shutdown = (code: number): void => {
     if (stopping) return;
     stopping = true;
+    stopScheduledMessages();
     log('Stopping Dharmy.');
     client.destroy();
     process.exitCode = code;
@@ -42,6 +45,7 @@ async function main(): Promise<void> {
       if (ready.application.id !== config.clientId) throw new Error('CLIENT_ID does not match the logged-in bot application.');
       initialized = true;
       log(`Dharmy connected as ${ready.user.tag} using existing application ${ready.application.id}.`);
+      stopScheduledMessages = startScheduledMessages(client, config.guildId, log, report);
       try {
         const guild = await ready.guilds.fetch(config.guildId);
         const channel = await guild.channels.fetch(config.linksOnlyChannelId);

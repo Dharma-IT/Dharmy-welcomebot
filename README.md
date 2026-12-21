@@ -44,6 +44,8 @@ After deleting a post, Dharmy attempts a Spanish DM explaining the rule; closed 
 
 ## Running the bot
 
+Scheduled messages are configured in `src/scheduled-message.ts`: `enabled` is `false`, the message is `Hello`, and the 49 unique supplied channel IDs are saved there (the repeated ID is included once). Set `enabled: true`, then rebuild and restart/redeploy to activate Tuesday and Thursday delivery at **2:30 PM fixed EST (UTC-5 / 19:30 UTC)**. This stays on EST during summer; it does not follow daylight saving time. The bot needs View Channel and Send Messages in each destination in the configured server. Keep one worker online. Missed schedules are not backfilled, failed sends are logged without automatic replay, and in-memory duplicate protection resets on restart. Restarting during the scheduled minute can send again. No scheduled messages are sent while disabled.
+
 Automatic welcome messages are enabled by default. To pause welcomes, set `WELCOMES_ENABLED=false` in the environment or `.env` and restart the bot. The saved welcome message is preserved and `/say` remains available. Set it to `true` and restart to resume.
 
 ```sh
