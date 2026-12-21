@@ -1,6 +1,6 @@
 // Edit this file, then restart/redeploy the bot to apply changes.
 export const scheduledMessage = {
-  enabled: true,
+  enabled: false,
   message: 'Hello',
   // Fixed EST (UTC-5), including during daylight saving time.
   schedule: { weekdays: [2, 4], hour: 14, minute: 30, utcOffsetHours: -5 },
