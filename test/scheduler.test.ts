@@ -1,8 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { scheduledSlot, startScheduledMessages } from '../src/scheduler.js';
+import { scheduledNonce, scheduledSlot, startScheduledMessages } from '../src/scheduler.js';
 import { scheduledChannelIds, scheduledMessage } from '../src/scheduled-message.js';
 import type { Client } from 'discord.js';
+
+test('scheduled sends use stable nonces across workers, unique per destination and occurrence', () => {
+  const nonce = scheduledNonce('guild', 'channel', 'slot');
+  assert.equal(nonce, scheduledNonce('guild', 'channel', 'slot'));
+  assert.ok(nonce.length <= 25);
+  assert.notEqual(nonce, scheduledNonce('guild', 'other-channel', 'slot'));
+  assert.notEqual(nonce, scheduledNonce('guild', 'channel', 'other-slot'));
+  assert.notEqual(nonce, scheduledNonce('other-guild', 'channel', 'slot'));
+});
 
 test('Tuesday and Thursday at 2:30 PM fixed EST, including summer', () => {
   assert.equal(scheduledSlot(new Date('2026-12-22T19:30:00Z'), null), '2026-12-22T14:30');

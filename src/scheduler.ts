@@ -1,5 +1,10 @@
 import { ChannelType, PermissionFlagsBits, type Client } from 'discord.js';
+import { createHash } from 'node:crypto';
 import { scheduledChannelIds, scheduledMessage } from './scheduled-message.js';
+
+export function scheduledNonce(guildId: string, channelId: string, slot: string): string {
+  return createHash('sha256').update(`scheduled:${guildId}:${channelId}:${slot}`).digest('hex').slice(0, 24);
+}
 
 export function scheduledSlot(now: Date, testSendAt = scheduledMessage.testSendAt): string | undefined {
   if (testSendAt !== null) {
@@ -46,7 +51,13 @@ export function startScheduledMessages(
           if (!channel.permissionsFor(me).has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) {
             throw new Error('Missing View Channel or Send Messages permission.');
           }
-          await channel.send({ content: scheduledMessage.message, allowedMentions: { parse: [] } });
+          // Stable across worker restarts and replicas; Discord suppresses recent repeated nonces.
+          await channel.send({
+            content: scheduledMessage.message,
+            allowedMentions: { parse: [] },
+            nonce: scheduledNonce(guildId, id, slot),
+            enforceNonce: true,
+          });
           log(`Scheduled message sent to ${id}.`);
         } catch (error) { report(`Could not send scheduled message to ${id}`, error); }
       }
