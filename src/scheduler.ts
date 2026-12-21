@@ -1,7 +1,12 @@
 import { ChannelType, PermissionFlagsBits, type Client } from 'discord.js';
 import { scheduledChannelIds, scheduledMessage } from './scheduled-message.js';
 
-export function scheduledSlot(now: Date): string | undefined {
+export function scheduledSlot(now: Date, testSendAt = scheduledMessage.testSendAt): string | undefined {
+  if (testSendAt !== null) {
+    const target = new Date(testSendAt).getTime();
+    return now.getTime() >= target && now.getTime() < target + 60_000
+      ? `test:${testSendAt}` : undefined;
+  }
   const schedule = scheduledMessage.schedule;
   const local = new Date(now.getTime() + schedule.utcOffsetHours * 60 * 60 * 1000);
   if (!schedule.weekdays.includes(local.getUTCDay()) ||
@@ -50,6 +55,8 @@ export function startScheduledMessages(
   };
   const timer = setInterval(() => { void tick(); }, 15_000);
   void tick();
-  log('Scheduled messages enabled: Tuesday and Thursday at 2:30 PM fixed EST (UTC-5).');
+  log(scheduledMessage.testSendAt !== null
+    ? `One-time scheduled test enabled for ${scheduledMessage.testSendAt}; weekly schedule paused until testSendAt is null.`
+    : 'Scheduled messages enabled: Tuesday and Thursday at 2:30 PM fixed EST (UTC-5).');
   return () => { stopped = true; clearInterval(timer); };
 }
