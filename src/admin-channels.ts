@@ -6,7 +6,13 @@ const namedChannels = [
 ];
 export const adminChannels = [
   ...namedChannels,
-  ...[...new Set(scheduledMessage.channelIds)]
+  ...[...new Set([
+    ...scheduledMessage.channelIds,
+    '1582447750912548894',
+    '1584665298626420776',
+    '1584666495559143555',
+    '1584992783876493332',
+  ])]
     .filter(id => !namedChannels.some(channel => channel.id === id))
     .map(id => ({ id, name: id })),
 ];
