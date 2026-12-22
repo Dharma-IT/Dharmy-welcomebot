@@ -1,0 +1,20 @@
+import { scheduledMessage } from './scheduled-message.js';
+
+const namedChannels = [
+  { id: '1578451170660192469', name: 'announcements' },
+  { id: '1579553463652851792', name: 'group calls' },
+];
+export const adminChannels = [
+  ...namedChannels,
+  ...[...new Set(scheduledMessage.channelIds)]
+    .filter(id => !namedChannels.some(channel => channel.id === id))
+    .map(id => ({ id, name: id })),
+];
+
+export function selectedChannels(input: unknown): string[] {
+  if (!Array.isArray(input) || input.length === 0) throw new Error('Select at least one channel.');
+  if (input.some(id => typeof id !== 'string' || !adminChannels.some(channel => channel.id === id))) {
+    throw new Error('Select only channels from the saved list.');
+  }
+  return [...new Set(input as string[])];
+}

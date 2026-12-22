@@ -5,6 +5,18 @@ import { randomUUID } from 'node:crypto';
 export type Draft = { message: string; imageUrl: string; callUrl: string; sendAt: string };
 export type Job = Draft & { id: string; channelIds: string[]; status: 'queued' | 'sending' | 'complete' | 'interrupted' | 'cancelled'; results: { channelId: string; ok: boolean }[] };
 
+// Fixed EST, matching the existing bot schedule: UTC-5 throughout the year.
+export function estToUtc(value: unknown): number {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) {
+    throw new Error('Enter a date and time in EST (UTC-5).');
+  }
+  const wallTime = Date.parse(`${value}:00Z`);
+  if (!Number.isFinite(wallTime) || new Date(wallTime).toISOString().slice(0, 16) !== value) {
+    throw new Error('Enter a valid date and time.');
+  }
+  return wallTime + 5 * 60 * 60 * 1000;
+}
+
 export function validateDraft(input: Record<string, unknown>, now = Date.now()): Draft {
   const message = typeof input.message === 'string' ? input.message.trim() : '';
   const url = (key: string): string => {
@@ -17,8 +29,8 @@ export function validateDraft(input: Record<string, unknown>, now = Date.now()):
   const callUrl = url('callUrl');
   if (!message && !imageUrl && !callUrl) throw new Error('Enter a message, image URL, or call link.');
   if ([message, callUrl].filter(Boolean).join('\n\n').length > 2000) throw new Error('Message and call link together must fit within 2,000 characters.');
-  const time = input.mode === 'now' ? now : Date.parse(typeof input.sendAt === 'string' ? input.sendAt : '');
   if (input.mode !== 'now' && input.mode !== 'schedule') throw new Error('Choose Send now or Schedule.');
+  const time = input.mode === 'now' ? now : estToUtc(input.sendAt);
   if (!Number.isFinite(time) || time < now) throw new Error('Choose a future date and time.');
   return { message, imageUrl, callUrl, sendAt: new Date(time).toISOString() };
 }

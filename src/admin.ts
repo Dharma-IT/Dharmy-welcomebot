@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { ChannelType, PermissionFlagsBits, type Client } from 'discord.js';
 import { AdminQueue, validateDraft } from './admin-queue.js';
 import { adminPage } from './admin-page.js';
-import { scheduledMessage } from './scheduled-message.js';
+import { adminChannels, selectedChannels } from './admin-channels.js';
 import { scheduledNonce } from './scheduler.js';
 
 export function startAdmin(client: Client, guildId: string, log: (message: string) => void, report: (context: string, error: unknown) => void): () => void {
@@ -50,7 +50,7 @@ export function startAdmin(client: Client, guildId: string, log: (message: strin
     const expected = Buffer.from(`Bearer ${password}`);
     if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) { json(401, { error: 'Incorrect admin password.' }); return; }
     try {
-      if (req.url === '/api/jobs' && req.method === 'GET') { json(200, { channelIds: [...new Set(scheduledMessage.channelIds)], jobs: queue.jobs }); return; }
+      if (req.url === '/api/jobs' && req.method === 'GET') { json(200, { channels: adminChannels, channelIds: adminChannels.map(channel => channel.id), jobs: queue.jobs }); return; }
       if (req.method !== 'POST' || !['/api/jobs', '/api/cancel'].includes(req.url || '')) { json(404, { error: 'Not found.' }); return; }
       if (stopped) { json(503, { error: 'Queue unavailable. Inspect bot logs and restart.' }); return; }
       if (!req.headers['content-type']?.startsWith('application/json')) { json(415, { error: 'JSON required.' }); return; }
@@ -61,8 +61,9 @@ export function startAdmin(client: Client, guildId: string, log: (message: strin
       catch { json(400, { error: 'Invalid JSON object.' }); return; }
       if (req.url === '/api/cancel') { json(queue.cancel(String(input.id)) ? 200 : 409, { message: 'Only queued messages can be cancelled.' }); return; }
       let draft;
-      try { draft = validateDraft(input); } catch (error) { json(400, { error: error instanceof Error ? error.message : 'Invalid message.' }); return; }
-      const job = queue.add(draft, scheduledMessage.channelIds);
+      let channelIds;
+      try { draft = validateDraft(input); channelIds = selectedChannels(input.channelIds); } catch (error) { json(400, { error: error instanceof Error ? error.message : 'Invalid message.' }); return; }
+      const job = queue.add(draft, channelIds);
       json(201, job);
       void tick();
     } catch (error) { report('Admin request failed', error); if (!res.headersSent) json(500, { error: 'Could not save this change. Check bot logs before retrying.' }); }
