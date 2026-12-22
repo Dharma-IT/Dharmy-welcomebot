@@ -34,6 +34,14 @@ For slash commands, authorize the existing bot with https://discord.com/oauth2/a
 
 On startup Dharmy registers `/say` in the configured server. Restart the updated bot, then use `/say channel:#announcements message:Your custom message` in Discord. Only server administrators can use it; they also need Use Application Commands in the invoking channel. Choose a text or announcement channel where Dharmy can View Channel and Send Messages. Messages have a 2,000-character limit. Mentions appear without sending notifications. Announcement messages are posted but not automatically published. The command confirms privately with a link to the message. Nothing is sent until an administrator invokes the command.
 
+## Admin interface
+
+Start the bot and open **http://127.0.0.1:3000** on the same computer. Sign in with `ADMIN_PASSWORD` from your environment or `.env`. If it is blank, the bot prints a temporary password at startup. `ADMIN_PORT` changes the port. The interface binds only to localhost; for a remote worker, use an SSH tunnel (for example `ssh -L 3000:127.0.0.1:3000 user@host`) and open that local address. Do not expose it directly to the internet.
+
+Enter a message, optionally add a public HTTPS image URL and a Discord voice-channel/call link, then choose **Send now** or **Schedule once**. Every submission targets all 49 saved channel IDs from `src/scheduled-message.ts`. The date/time picker uses your browser timezone, displayed below it. Each scheduled submission runs once; it does not enable the older recurring scheduler. Call links are posted as links; the bot does not start or join a voice call. Images require Embed Links permission, and the message plus call link must fit within Discord's 2,000-character limit. Mentions do not send notifications.
+
+The page shows queued messages, cancellation while queued, and per-channel sent/failed results. A completed job can contain failures; inspect the results before submitting again. Jobs and history are saved in `data/admin-jobs.json` (override with `ADMIN_DATA_FILE`). Keep this directory on persistent storage and run only one worker. Queued messages that become overdue while offline send when the bot reconnects. Interrupted in-progress jobs are marked for manual review and are never automatically replayed, because Discord may already have received some messages. Failed channels are not automatically retried. A persistence failure stops the admin delivery queue until the problem is corrected and the bot is restarted.
+
 ## Links-only channel
 
 Channel `1582447500567249036` accepts human posts containing only one or more HTTP(S) links separated by spaces or newlines. Angle-bracket links are supported. Extra text, attachments, stickers, polls, and Markdown labeled links are removed. Link preview embeds are allowed. Members with the Administrator permission, bots, webhooks, and system messages are exempt. Other channels are unaffected. This does not scan old posts or moderate threads; new posts and edits in the configured channel are checked while the bot is online.
@@ -73,7 +81,7 @@ Use an always-on Node.js **background worker** or VPS. Static hosting and reques
 - Start command: `npm start`.
 - Set the four variables above in the host's environment/secret settings; do not upload `.env`.
 - Run **one replica**, disable sleeping/scale-to-zero, enable automatic restart on failure, retain logs, and avoid overlapping workers during deployments.
-- No HTTP server, PORT or HTTP health check is needed. Outbound HTTPS and WebSocket connections to Discord are required.
+- The admin HTTP server listens on localhost port 3000 (or `ADMIN_PORT`); no public HTTP endpoint or health check is required. Outbound HTTPS and WebSocket connections to Discord are required. Persist the admin queue directory and make it writable by the bot user.
 
 For a Linux VPS, put the built project at `/opt/dharmy`, run it as an unprivileged `dharmy` user and give that user access to a private `.env` (mode 600). Example `/etc/systemd/system/dharmy.service`:
 

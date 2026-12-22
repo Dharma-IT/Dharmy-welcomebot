@@ -1,0 +1,79 @@
+import { createServer } from 'node:http';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { resolve } from 'node:path';
+import { ChannelType, PermissionFlagsBits, type Client } from 'discord.js';
+import { AdminQueue, validateDraft } from './admin-queue.js';
+import { adminPage } from './admin-page.js';
+import { scheduledMessage } from './scheduled-message.js';
+import { scheduledNonce } from './scheduler.js';
+
+export function startAdmin(client: Client, guildId: string, log: (message: string) => void, report: (context: string, error: unknown) => void): () => void {
+  const password = process.env.ADMIN_PASSWORD || randomBytes(24).toString('base64url');
+  const port = Number(process.env.ADMIN_PORT || 3000);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('ADMIN_PORT must be between 1 and 65535.');
+  const queue = new AdminQueue(resolve(process.env.ADMIN_DATA_FILE || 'data/admin-jobs.json'));
+  let running = false;
+  let stopped = false;
+  const tick = async (): Promise<void> => {
+    if (running || stopped || !client.isReady()) return;
+    running = true;
+    try {
+      await queue.deliver(async (job, channelId) => {
+        if (stopped || !client.isReady()) throw new Error('Bot is stopping or disconnected.');
+        try {
+          const guild = await client.guilds.fetch(guildId);
+          const channel = await guild.channels.fetch(channelId);
+          if (!channel || (channel.type !== ChannelType.GuildText && channel.type !== ChannelType.GuildAnnouncement)) throw new Error('Destination must be a text or announcement channel.');
+          const me = await guild.members.fetchMe();
+          const permissions = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages];
+          if (job.imageUrl) permissions.push(PermissionFlagsBits.EmbedLinks);
+          if (!channel.permissionsFor(me).has(permissions)) throw new Error('Missing channel permissions.');
+          await channel.send({ content: [job.message, job.callUrl].filter(Boolean).join('\n\n') || undefined,
+            embeds: job.imageUrl ? [{ image: { url: job.imageUrl } }] : [],
+            allowedMentions: { parse: [] }, nonce: scheduledNonce(guildId, channelId, `admin:${job.id}`), enforceNonce: true });
+          log(`Admin message ${job.id} sent to ${channelId}.`);
+        } catch (error) { report(`Admin message ${job.id} failed for ${channelId}`, error); throw error; }
+      });
+    } catch (error) {
+      // Stop delivery on a persistence failure; restart requires reviewing interrupted jobs.
+      stopped = true;
+      report('Admin queue stopped; inspect storage and restart the bot', error);
+    } finally { running = false; }
+  };
+  const server = createServer(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    const json = (status: number, value: unknown): void => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(value)); };
+    if (req.url === '/' && req.method === 'GET') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(adminPage); return; }
+    const supplied = Buffer.from(req.headers.authorization || '');
+    const expected = Buffer.from(`Bearer ${password}`);
+    if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) { json(401, { error: 'Incorrect admin password.' }); return; }
+    try {
+      if (req.url === '/api/jobs' && req.method === 'GET') { json(200, { channelIds: [...new Set(scheduledMessage.channelIds)], jobs: queue.jobs }); return; }
+      if (req.method !== 'POST' || !['/api/jobs', '/api/cancel'].includes(req.url || '')) { json(404, { error: 'Not found.' }); return; }
+      if (stopped) { json(503, { error: 'Queue unavailable. Inspect bot logs and restart.' }); return; }
+      if (!req.headers['content-type']?.startsWith('application/json')) { json(415, { error: 'JSON required.' }); return; }
+      let body = '';
+      for await (const chunk of req) { body += chunk.toString(); if (Buffer.byteLength(body) > 20_000) { json(413, { error: 'Request too large.' }); return; } }
+      let input: Record<string, unknown>;
+      try { input = JSON.parse(body); if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error(); }
+      catch { json(400, { error: 'Invalid JSON object.' }); return; }
+      if (req.url === '/api/cancel') { json(queue.cancel(String(input.id)) ? 200 : 409, { message: 'Only queued messages can be cancelled.' }); return; }
+      let draft;
+      try { draft = validateDraft(input); } catch (error) { json(400, { error: error instanceof Error ? error.message : 'Invalid message.' }); return; }
+      const job = queue.add(draft, scheduledMessage.channelIds);
+      json(201, job);
+      void tick();
+    } catch (error) { report('Admin request failed', error); if (!res.headersSent) json(500, { error: 'Could not save this change. Check bot logs before retrying.' }); }
+  });
+  server.requestTimeout = 15_000;
+  server.on('error', error => { report('Admin HTTP server failed', error); });
+  server.listen(port, '127.0.0.1', () => {
+    log(`Dharmy admin: http://127.0.0.1:${port}`);
+    if (!process.env.ADMIN_PASSWORD) console.log(`Temporary Dharmy admin password: ${password}`);
+  });
+  const timer = setInterval(() => { void tick(); }, 1000);
+  void tick();
+  return () => { stopped = true; clearInterval(timer); server.close(); };
+}
