@@ -29,8 +29,8 @@ test('channel selection includes named channels first and rejects missing or unk
     { id: '1578451170660192469', name: 'announcements' },
     { id: '1579553463652851792', name: 'group calls' },
   ]);
-  assert.equal(adminChannels.length, 55);
-  assert.equal(new Set(adminChannels.map(channel => channel.id)).size, 55);
+  assert.equal(adminChannels.length, 56);
+  assert.equal(new Set(adminChannels.map(channel => channel.id)).size, 56);
   const id = adminChannels[1]!.id;
   assert.deepEqual(selectedChannels([id, id]), [id]);
   for (const input of [undefined, [], ['unknown'], [id, 123]]) assert.throws(() => selectedChannels(input));

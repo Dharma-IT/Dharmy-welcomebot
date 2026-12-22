@@ -12,6 +12,7 @@ export const adminChannels = [
     '1584665298626420776',
     '1584666495559143555',
     '1584992783876493332',
+    '1585007591283752980',
   ])]
     .filter(id => !namedChannels.some(channel => channel.id === id))
     .map(id => ({ id, name: id })),
