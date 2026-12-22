@@ -6,11 +6,11 @@ import { AdminQueue, validateDraft } from './admin-queue.js';
 import { adminPage } from './admin-page.js';
 import { adminChannels, selectedChannels } from './admin-channels.js';
 import { scheduledNonce } from './scheduler.js';
+import { adminConfig } from './admin-config.js';
 
 export function startAdmin(client: Client, guildId: string, log: (message: string) => void, report: (context: string, error: unknown) => void): () => void {
   const password = process.env.ADMIN_PASSWORD || randomBytes(24).toString('base64url');
-  const port = Number(process.env.ADMIN_PORT || 3000);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('ADMIN_PORT must be between 1 and 65535.');
+  const { host, port } = adminConfig();
   const queue = new AdminQueue(resolve(process.env.ADMIN_DATA_FILE || 'data/admin-jobs.json'));
   let running = false;
   let stopped = false;
@@ -45,6 +45,7 @@ export function startAdmin(client: Client, guildId: string, log: (message: strin
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     const json = (status: number, value: unknown): void => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(value)); };
+    if (req.url === '/healthz' && req.method === 'GET') { json(!stopped && client.isReady() ? 200 : 503, { ready: !stopped && client.isReady() }); return; }
     if (req.url === '/' && req.method === 'GET') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(adminPage); return; }
     const supplied = Buffer.from(req.headers.authorization || '');
     const expected = Buffer.from(`Bearer ${password}`);
@@ -70,8 +71,9 @@ export function startAdmin(client: Client, guildId: string, log: (message: strin
   });
   server.requestTimeout = 15_000;
   server.on('error', error => { report('Admin HTTP server failed', error); });
-  server.listen(port, '127.0.0.1', () => {
-    log(`Dharmy admin: http://127.0.0.1:${port}`);
+  server.listen(port, host, () => {
+    log(`Dharmy admin listening on ${host}:${port}.`);
+    log(`Dharmy admin URL: ${process.env.RENDER_EXTERNAL_URL || `http://127.0.0.1:${port}`}`);
     if (!process.env.ADMIN_PASSWORD) console.log(`Temporary Dharmy admin password: ${password}`);
   });
   const timer = setInterval(() => { void tick(); }, 1000);

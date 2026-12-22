@@ -1,6 +1,6 @@
 # Dharmy
 
-Standalone Node.js / TypeScript / discord.js v14 welcome bot. No frontend or database. Uses your existing application.
+Standalone Node.js / TypeScript / discord.js v14 welcome bot. Includes a basic admin page and a file-backed message queue. Uses your existing application.
 
 ## Setup
 
@@ -36,7 +36,7 @@ On startup Dharmy registers `/say` in the configured server. Restart the updated
 
 ## Admin interface
 
-Start the bot and open **http://127.0.0.1:3000** on the same computer. Sign in with `ADMIN_PASSWORD` from your environment or `.env`. If it is blank, the bot prints a temporary password at startup. `ADMIN_PORT` changes the port. The interface binds only to localhost; for a remote worker, use an SSH tunnel (for example `ssh -L 3000:127.0.0.1:3000 user@host`) and open that local address. Do not expose it directly to the internet.
+Start the bot and open **http://127.0.0.1:3000** on the same computer. Sign in with `ADMIN_PASSWORD` from your environment or `.env`. If it is blank, the bot prints a temporary password at startup. `ADMIN_PORT` changes the port. The interface binds to localhost by default. On Render it binds to `0.0.0.0` and uses Render's `PORT`; `ADMIN_PASSWORD` is required. Access the hosted portal through Render's HTTPS service URL. For a private remote worker, use an SSH tunnel (for example `ssh -L 3000:127.0.0.1:3000 user@host`).
 
 Enter a message, optionally add a public HTTPS image URL and a Discord voice-channel/call link, then choose **Send now** or **Schedule once**. Use the channel checklist to choose destinations; Select all and Clear all are available. All 51 channels are checked initially. The list starts with **announcements** (`1578451170660192469`), then **group calls** (`1579553463652851792`), followed by the 49 existing channel IDs. Admin destinations are defined in `src/admin-channels.ts`; each job saves the channels selected when it was created. The date/time picker and delivery history use **fixed EST (UTC-5)** year-round, regardless of your browser timezone; daylight saving time is not applied. Existing jobs keep their saved delivery instants and destinations. Each scheduled submission runs once; it does not enable the older recurring scheduler. Call links are posted as links; the bot does not start or join a voice call. Images require Embed Links permission, and the message plus call link must fit within Discord's 2,000-character limit. Mentions do not send notifications.
 
@@ -71,6 +71,21 @@ npm start
 ```
 
 The bot mentions the joining member and sends the complete supplied Spanish message in a green embed with José's video link. Branding green is #2E7D32 in `src/welcome.ts`. Startup does not send welcomes to existing members.
+
+## Render web service
+
+Run the bot and portal in **one Node Web Service** using this repository. A Background Worker has no public portal URL. If the current deployment is a worker, create a Web Service with the same bot environment settings, then suspend the old worker before starting the new service so only one bot worker is active.
+
+- Build: `npm ci && npm run build`
+- Start: `npm start`
+- Runtime: Node.js 24 (set `NODE_VERSION=24` in Render).
+- Environment: retain the existing Discord settings and set `ADMIN_PASSWORD` to your chosen admin password. The local `.env` is not deployed.
+- Networking: Render supplies `PORT` and `RENDER=true`; the app binds to `0.0.0.0:$PORT`. `ADMIN_PORT` does not override Render's port.
+- Health check: `/healthz` returns 200 when Discord is connected and the queue is healthy, or 503 otherwise.
+- Storage: attach a persistent disk mounted at `/var/data`, and set `ADMIN_DATA_FILE=/var/data/admin-jobs.json`. Disks require a paid service. Without a disk, queued messages and history can be lost on restarts or redeploys.
+- Run one instance on an always-on plan. Free service sleeping interrupts scheduled sends and Discord moderation.
+
+After deploying, open the service's `https://...onrender.com` URL to sign in. Render handles HTTPS. Existing local jobs are not automatically copied to Render.
 
 ## Persistent deployment
 
