@@ -36,7 +36,9 @@ On startup Dharmy registers `/say` in the configured server. Restart the updated
 
 ## Admin interface
 
-Start the bot and open **http://127.0.0.1:3000** on the same computer. Sign in with `ADMIN_PASSWORD` from your environment or `.env`. If it is blank, the bot prints a temporary password at startup. `ADMIN_PORT` changes the port. The interface binds to localhost by default. On Render it binds to `0.0.0.0` and uses Render's `PORT`; `ADMIN_PASSWORD` is required. Access the hosted portal through Render's HTTPS service URL. For a private remote worker, use an SSH tunnel (for example `ssh -L 3000:127.0.0.1:3000 user@host`).
+For local-only admin use, set `ADMIN_ENABLED=false` on the hosted service and keep the local default. Public hosting without `ADMIN_PASSWORD` automatically disables the admin portal and its queue; welcomes, moderation, and `/say` continue running. The HTTP server still provides `/healthz`, and all other routes return 404. Explicitly enabling a public portal with `ADMIN_ENABLED=true` requires `ADMIN_PASSWORD`. Local admin jobs run only while the local bot is running; avoid running two bot instances against the same server.
+
+Start the bot and open **http://127.0.0.1:3000** on the same computer. Sign in with `ADMIN_PASSWORD` from your environment or `.env`. If it is blank, the bot prints a temporary password at startup. `ADMIN_PORT` changes the port. The interface binds to localhost by default. On Render it binds to `0.0.0.0` and uses Render's `PORT`; `ADMIN_PASSWORD` is required to enable the hosted admin portal. Access the hosted portal through Render's HTTPS service URL. For a private remote worker, use an SSH tunnel (for example `ssh -L 3000:127.0.0.1:3000 user@host`).
 
 Enter a message, optionally add a public HTTPS image URL and a Discord voice-channel/call link, then choose **Send now** or **Schedule once**. Use the channel checklist to choose destinations; Select all and Clear all are available. All 58 channels are checked initially. The list starts with **announcements** (`1578451170660192469`), then **group calls** (`1579553463652851792`), followed by the 49 existing channel IDs and the seven appended channels (`1582447750912548894`, `1584665298626420776`, `1584666495559143555`, `1584992783876493332`, `1585007591283752980`, `1585010392709730475`, `1585059530646229072`). Admin destinations are defined in `src/admin-channels.ts`; each job saves the channels selected when it was created. The date/time picker and delivery history use **fixed EST (UTC-5)** year-round, regardless of your browser timezone; daylight saving time is not applied. Existing jobs keep their saved delivery instants and destinations. Each scheduled submission runs once; it does not enable the older recurring scheduler. Call links are posted as links; the bot does not start or join a voice call. Images require Embed Links permission, and the message plus call link must fit within Discord's 2,000-character limit. Mentions do not send notifications.
 
@@ -79,9 +81,9 @@ Run the bot and portal in **one Node Web Service** using this repository. A Back
 - Build: `npm ci && npm run build`
 - Start: `npm start`
 - Runtime: Node.js 24 (set `NODE_VERSION=24` in Render).
-- Environment: retain the existing Discord settings and set `ADMIN_PASSWORD` to your chosen admin password. The local `.env` is not deployed.
+- Environment: retain the existing Discord settings and set `ADMIN_ENABLED=false` for local-only admin use, or set `ADMIN_PASSWORD` to enable the hosted portal. The local `.env` is not deployed.
 - Networking: Render supplies `PORT` and `RENDER=true`; the app binds to `0.0.0.0:$PORT`. `ADMIN_PORT` does not override Render's port.
-- Health check: `/healthz` returns 200 when Discord is connected and the queue is healthy, or 503 otherwise.
+- Health check: `/healthz` returns 200 when Discord is connected (and the queue is healthy if the portal is enabled), or 503 otherwise.
 - Storage: attach a persistent disk mounted at `/var/data`, and set `ADMIN_DATA_FILE=/var/data/admin-jobs.json`. Disks require a paid service. Without a disk, queued messages and history can be lost on restarts or redeploys.
 - Run one instance on an always-on plan. Free service sleeping interrupts scheduled sends and Discord moderation.
 

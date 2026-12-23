@@ -10,7 +10,24 @@ import { adminConfig } from './admin-config.js';
 
 export function startAdmin(client: Client, guildId: string, log: (message: string) => void, report: (context: string, error: unknown) => void): () => void {
   const password = process.env.ADMIN_PASSWORD || randomBytes(24).toString('base64url');
-  const { host, port } = adminConfig();
+  const { host, port, enabled } = adminConfig();
+  if (!enabled) {
+    // Keep the web-service port and health check available without an admin portal or queue.
+    const server = createServer((req, res) => {
+      res.setHeader('Cache-Control', 'no-store');
+      if (req.method === 'GET' && req.url === '/healthz') {
+        const ready = client.isReady();
+        res.writeHead(ready ? 200 : 503, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ready }));
+      } else {
+        res.writeHead(404);
+        res.end();
+      }
+    });
+    server.on('error', error => report('Health HTTP server failed', error));
+    server.listen(port, host, () => log(`Admin portal disabled; health check listening on ${host}:${port}.`));
+    return () => { server.close(); };
+  }
   const queue = new AdminQueue(resolve(process.env.ADMIN_DATA_FILE || 'data/admin-jobs.json'));
   let running = false;
   let stopped = false;
