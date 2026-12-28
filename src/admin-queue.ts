@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
-export type Draft = { message: string; imageUrl: string; callUrl: string; sendAt: string };
+export type Draft = { message: string; imageUrl: string; callUrl: string; sendAt: string; mentionOwners?: boolean; ownerMentions?: Record<string, string> };
 export type Job = Draft & { id: string; channelIds: string[]; status: 'queued' | 'sending' | 'complete' | 'interrupted' | 'cancelled'; results: { channelId: string; ok: boolean }[] };
 
 // Fixed EST, matching the existing bot schedule: UTC-5 throughout the year.
@@ -18,6 +18,7 @@ export function estToUtc(value: unknown): number {
 }
 
 export function validateDraft(input: Record<string, unknown>, now = Date.now()): Draft {
+  if (input.mentionOwners !== undefined && typeof input.mentionOwners !== 'boolean') throw new Error('Mention channel owner must be on or off.');
   const message = typeof input.message === 'string' ? input.message.trim() : '';
   const url = (key: string): string => {
     const value = typeof input[key] === 'string' ? input[key].trim() : '';
@@ -32,7 +33,7 @@ export function validateDraft(input: Record<string, unknown>, now = Date.now()):
   if (input.mode !== 'now' && input.mode !== 'schedule') throw new Error('Choose Send now or Schedule.');
   const time = input.mode === 'now' ? now : estToUtc(input.sendAt);
   if (!Number.isFinite(time) || time < now) throw new Error('Choose a future date and time.');
-  return { message, imageUrl, callUrl, sendAt: new Date(time).toISOString() };
+  return { message, imageUrl, callUrl, sendAt: new Date(time).toISOString(), mentionOwners: input.mentionOwners === true };
 }
 
 export class AdminQueue {

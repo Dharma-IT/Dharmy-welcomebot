@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { readFileSync } from 'node:fs';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { resolve } from 'node:path';
 import { ChannelType, PermissionFlagsBits, type Client } from 'discord.js';
@@ -7,6 +8,7 @@ import { adminPage } from './admin-page.js';
 import { adminChannels, selectedChannels } from './admin-channels.js';
 import { scheduledNonce } from './scheduler.js';
 import { adminConfig } from './admin-config.js';
+import { adminMessage, resolveOwnerMentions, validateMentionLengths } from './admin-mentions.js';
 
 export function startAdmin(client: Client, guildId: string, log: (message: string) => void, report: (context: string, error: unknown) => void): () => void {
   const password = process.env.ADMIN_PASSWORD || randomBytes(24).toString('base64url');
@@ -45,9 +47,9 @@ export function startAdmin(client: Client, guildId: string, log: (message: strin
           const permissions = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages];
           if (job.imageUrl) permissions.push(PermissionFlagsBits.EmbedLinks);
           if (!channel.permissionsFor(me).has(permissions)) throw new Error('Missing channel permissions.');
-          await channel.send({ content: [job.message, job.callUrl].filter(Boolean).join('\n\n') || undefined,
-            embeds: job.imageUrl ? [{ image: { url: job.imageUrl } }] : [],
-            allowedMentions: { parse: [] }, nonce: scheduledNonce(guildId, channelId, `admin:${job.id}`), enforceNonce: true });
+          const ownerId = job.mentionOwners ? job.ownerMentions?.[channelId] : undefined;
+          if (ownerId) await guild.members.fetch({ user: ownerId, force: true }); // Do not ping a recipient who left the server.
+          await channel.send({ ...adminMessage(job, channelId), nonce: scheduledNonce(guildId, channelId, `admin:${job.id}`), enforceNonce: true });
           log(`Admin message ${job.id} sent to ${channelId}.`);
         } catch (error) { report(`Admin message ${job.id} failed for ${channelId}`, error); throw error; }
       });
@@ -60,15 +62,23 @@ export function startAdmin(client: Client, guildId: string, log: (message: strin
   const server = createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     const json = (status: number, value: unknown): void => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(value)); };
     if (req.url === '/healthz' && req.method === 'GET') { json(!stopped && client.isReady() ? 200 : 503, { ready: !stopped && client.isReady() }); return; }
     if (req.url === '/' && req.method === 'GET') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(adminPage); return; }
+    if (req.url === '/NEW%20LOGO%201.jpg' && req.method === 'GET') {
+      try {
+        const logo = readFileSync(new URL('../public/NEW LOGO 1.jpg', import.meta.url));
+        res.writeHead(200, { 'Content-Type': 'image/jpeg' });
+        res.end(logo);
+      } catch (error) { report('Could not load admin logo', error); res.writeHead(404); res.end(); }
+      return;
+    }
     const supplied = Buffer.from(req.headers.authorization || '');
     const expected = Buffer.from(`Bearer ${password}`);
     if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) { json(401, { error: 'Incorrect admin password.' }); return; }
     try {
-      if (req.url === '/api/jobs' && req.method === 'GET') { json(200, { channels: adminChannels, channelIds: adminChannels.map(channel => channel.id), jobs: queue.jobs }); return; }
+      if (req.url === '/api/jobs' && req.method === 'GET') { json(200, { channels: adminChannels, channelIds: adminChannels.map(channel => channel.id), jobs: queue.jobs, features: { ownerMentions: true } }); return; }
       if (req.method !== 'POST' || !['/api/jobs', '/api/cancel'].includes(req.url || '')) { json(404, { error: 'Not found.' }); return; }
       if (stopped) { json(503, { error: 'Queue unavailable. Inspect bot logs and restart.' }); return; }
       if (!req.headers['content-type']?.startsWith('application/json')) { json(415, { error: 'JSON required.' }); return; }
@@ -81,6 +91,21 @@ export function startAdmin(client: Client, guildId: string, log: (message: strin
       let draft;
       let channelIds;
       try { draft = validateDraft(input); channelIds = selectedChannels(input.channelIds); } catch (error) { json(400, { error: error instanceof Error ? error.message : 'Invalid message.' }); return; }
+      if (draft.mentionOwners) {
+        try {
+          const channels = adminChannels.filter(channel => channelIds.includes(channel.id));
+          if (channels.some(channel => channel.ownerUsername)) {
+            const guild = await client.guilds.fetch(guildId);
+            const members = await guild.members.fetch({ time: 30_000 });
+            draft.ownerMentions = resolveOwnerMentions(channels, members.values());
+          }
+          validateMentionLengths(draft, channelIds);
+        } catch (error) {
+          report('Could not prepare owner mentions', error);
+          json(400, { error: error instanceof Error ? error.message : 'Could not resolve channel owners. No message queued.' });
+          return;
+        }
+      }
       const job = queue.add(draft, channelIds);
       json(201, job);
       void tick();

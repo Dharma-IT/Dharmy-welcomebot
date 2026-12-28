@@ -1,13 +1,17 @@
 import { scheduledMessage } from './scheduled-message.js';
+import { channelOwners } from './channel-owners.js';
+
+export type AdminChannel = { id: string; name: string; ownerUsername?: string };
 
 const namedChannels = [
   { id: '1578451170660192469', name: 'announcements' },
   { id: '1579553463652851792', name: 'group calls' },
 ];
-export const adminChannels = [
+export const adminChannels: AdminChannel[] = [
   ...namedChannels,
   ...[...new Set([
     ...scheduledMessage.channelIds,
+    ...Object.keys(channelOwners),
     '1582447750912548894',
     '1584665298626420776',
     '1584666495559143555',
@@ -23,7 +27,7 @@ export const adminChannels = [
     '1587147934439313599',
   ])]
     .filter(id => !namedChannels.some(channel => channel.id === id))
-    .map(id => ({ id, name: id })),
+    .map(id => ({ id, name: channelOwners[id] || id, ...(channelOwners[id] ? { ownerUsername: channelOwners[id] } : {}) })),
 ];
 
 export function selectedChannels(input: unknown): string[] {
