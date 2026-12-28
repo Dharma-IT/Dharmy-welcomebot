@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomInt, timingSafeEqual } from 'node:crypto';
 import { resolve } from 'node:path';
 import { ChannelType, PermissionFlagsBits, type Client } from 'discord.js';
 import { AdminQueue, validateDraft } from './admin-queue.js';
@@ -9,9 +9,11 @@ import { adminChannels, selectedChannels } from './admin-channels.js';
 import { scheduledNonce } from './scheduler.js';
 import { adminConfig } from './admin-config.js';
 import { adminMessage, resolveOwnerMentions, validateMentionLengths } from './admin-mentions.js';
+import { AdminLoginLimiter } from './admin-login.js';
 
 export function startAdmin(client: Client, guildId: string, log: (message: string) => void, report: (context: string, error: unknown) => void): () => void {
-  const password = process.env.ADMIN_PASSWORD || randomBytes(24).toString('base64url');
+  const credential = process.env.ADMIN_PASSWORD || String(randomInt(10_000)).padStart(4, '0');
+  const loginLimiter = new AdminLoginLimiter();
   const { host, port, enabled } = adminConfig();
   if (!enabled) {
     // Keep the web-service port and health check available without an admin portal or queue.
@@ -75,8 +77,14 @@ export function startAdmin(client: Client, guildId: string, log: (message: strin
       return;
     }
     const supplied = Buffer.from(req.headers.authorization || '');
-    const expected = Buffer.from(`Bearer ${password}`);
-    if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) { json(401, { error: 'Incorrect admin password.' }); return; }
+    const retryAfter = loginLimiter.retryAfter();
+    if (retryAfter) { res.setHeader('Retry-After', String(retryAfter)); json(429, { error: `Too many incorrect PIN attempts. Try again in ${retryAfter} seconds.` }); return; }
+    const expected = Buffer.from(`Bearer ${credential}`);
+    if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
+      if (supplied.length) loginLimiter.failed();
+      json(401, { error: 'Incorrect admin PIN.' }); return;
+    }
+    loginLimiter.succeeded();
     try {
       if (req.url === '/api/jobs' && req.method === 'GET') { json(200, { channels: adminChannels, channelIds: adminChannels.map(channel => channel.id), jobs: queue.jobs, features: { ownerMentions: true } }); return; }
       if (req.method !== 'POST' || !['/api/jobs', '/api/cancel'].includes(req.url || '')) { json(404, { error: 'Not found.' }); return; }
@@ -116,7 +124,7 @@ export function startAdmin(client: Client, guildId: string, log: (message: strin
   server.listen(port, host, () => {
     log(`Dharmy admin listening on ${host}:${port}.`);
     log(`Dharmy admin URL: ${process.env.RENDER_EXTERNAL_URL || `http://127.0.0.1:${port}`}`);
-    if (!process.env.ADMIN_PASSWORD) console.log(`Temporary Dharmy admin password: ${password}`);
+    if (!process.env.ADMIN_PASSWORD) console.log(`Temporary Dharmy admin PIN: ${credential}`);
   });
   const timer = setInterval(() => { void tick(); }, 1000);
   void tick();

@@ -17,7 +17,7 @@ test('authenticated admin API resolves owners before queueing and delivers disti
   const dir = mkdtempSync(join(tmpdir(), 'dharmy-api-'));
   const keys = ['PORT', 'ADMIN_HOST', 'ADMIN_ENABLED', 'ADMIN_PASSWORD', 'ADMIN_DATA_FILE'];
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
-  Object.assign(process.env, { PORT: String(port), ADMIN_HOST: '127.0.0.1', ADMIN_ENABLED: 'true', ADMIN_PASSWORD: 'test-password', ADMIN_DATA_FILE: join(dir, 'jobs.json') });
+  Object.assign(process.env, { PORT: String(port), ADMIN_HOST: '127.0.0.1', ADMIN_ENABLED: 'true', ADMIN_PASSWORD: '0042', ADMIN_DATA_FILE: join(dir, 'jobs.json') });
   const hazel = '1587196808537309344';
   const lupita = '1587147934439313599';
   const ownerA = '123456789012345678';
@@ -39,7 +39,7 @@ test('authenticated admin API resolves owners before queueing and delivers disti
   const client = { isReady: () => true, guilds: { fetch: async () => guild } } as unknown as Client;
   const stop = startAdmin(client, 'test-guild', () => {}, () => {});
   const base = `http://127.0.0.1:${port}`;
-  const headers = { Authorization: 'Bearer test-password', 'Content-Type': 'application/json' };
+  const headers = { Authorization: 'Bearer 0042', 'Content-Type': 'application/json' };
   try {
     const logo = await fetch(base + '/NEW%20LOGO%201.jpg');
     assert.equal(logo.status, 200);
@@ -69,6 +69,13 @@ test('authenticated admin API resolves owners before queueing and delivers disti
     const final = await (await fetch(base + '/api/jobs', { headers })).json();
     assert.equal(final.jobs.length, 1);
     assert.equal(sent.length, 2);
+    for (let n = 0; n < 5; n++) {
+      assert.equal((await fetch(base + '/api/jobs', { headers: { Authorization: 'Bearer 1111' } })).status, 401);
+    }
+    const limited = await fetch(base + '/api/jobs', { headers });
+    assert.equal(limited.status, 429);
+    assert.ok(Number(limited.headers.get('retry-after')) > 0);
+    assert.match((await limited.json()).error, /Too many incorrect PIN attempts/);
   } finally {
     stop();
     for (const key of keys) { if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key]; }

@@ -13,3 +13,7 @@ test('local defaults stay private; Render uses its public host and assigned port
   assert.equal(adminConfig({ RENDER: 'true', ADMIN_PASSWORD: 'test', ADMIN_ENABLED: 'false' }).enabled, false);
   assert.throws(() => adminConfig({ PORT: 'invalid' }), /PORT/);
 });
+
+test('four-slot sign-in keeps the existing ADMIN_PASSWORD setting', () => {
+  assert.equal(adminConfig({ RENDER: 'true', ADMIN_PASSWORD: '0042' }).enabled, true);
+});
