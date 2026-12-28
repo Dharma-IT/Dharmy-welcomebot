@@ -14,6 +14,7 @@ node_modules
 data/
 dist
 dist-ssr
+public/index.html
 *.local
 
 # Editor directories and files
