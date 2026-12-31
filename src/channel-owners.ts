@@ -62,4 +62,9 @@ export const channelOwners: Record<string, string> = {
   '1587122975327518800': 'nerys1993',
   '1587147934439313599': 'lupitalopez0147',
   '1587196808537309344': 'hazel01046',
+  '1587523420566982858': 'darilhvallecillo',
+  '1587529264356524304': 'omatips',
+  '1587576779030270003': 'estefannymora',
+  '1587587502603243551': 'nubia06409',
+  '1587845032835162122': 'simplyyara',
 };

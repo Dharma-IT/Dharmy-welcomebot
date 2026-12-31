@@ -16,7 +16,7 @@ const draft = { message: 'Hello @everyone <@999999999999999999>', imageUrl: '', 
 const member = (id: string, username: string, bot = false) => ({ id, user: { username, bot } });
 
 test('all supplied usernames have unique saved destinations, including four newly supplied IDs', () => {
-  assert.equal(Object.keys(channelOwners).length, 62);
+  assert.equal(Object.keys(channelOwners).length, 67);
   for (const [id, ownerUsername] of Object.entries(channelOwners)) {
     assert.equal(adminChannels.filter(c => c.id === id).length, 1);
     assert.equal(adminChannels.find(c => c.id === id)?.ownerUsername, ownerUsername);
